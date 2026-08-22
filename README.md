@@ -4,7 +4,11 @@ instantly look up japanese words anywhere on your screen. meikipop uses optical 
 
 https://github.com/user-attachments/assets/a1834197-3059-438c-a2dc-716e8ec9078f
 
+## about this fork
 
+I love reading books and playing games, but mining from them can be a bit annoying. I've extended the
+original app to track the words which were looked up and keep some form of history. Using this
+we can do mining after we finish reading or while reading. This is pretty basic but quite useful imo.
 
 ## features
 
@@ -12,6 +16,7 @@ https://github.com/user-attachments/assets/a1834197-3059-438c-a2dc-716e8ec9078f
 *   **ocr-powered:** reads japanese text directly from images, making it perfect for games, comics, and videos.
 *   **blazingly fast:** the dictionary is pre-processed into a highly optimized format for instant lookups. the ui is designed to be lightweight and responsive.
 *   **simple & intuitive:** just point your mouse and press a hotkey. that's it.
+*   **mining-friendly lookup tools:** optionally copy each looked-up word to the clipboard and keep a bounded, session-only history with dictionary forms, readings, and OCR context.
 *   **highly customizable:** change the hotkey, theme, colors, and layout to create your perfect reading experience.
 *   **region or fullscreen:** scan your entire screen or select a specific region (like a game window or manga page) to improve performance.
 *   **pluggable ocr backend:** lets you choose whatever ocr suits you best. whether you want the highest accuracy remote ocr, that runs great even on low-end hardware or you want blazingly fast and private local ocr.
@@ -104,6 +109,10 @@ here are some tips and recommendations:
 
 you can fully customize meikipop's behavior and appearance. right-click the tray icon and choose "settings" to open the configuration gui.
 
+the **lookup tools** tab can automatically copy the looked-up surface text, dictionary form, or a custom template to your clipboard. templates support `{surface}`, `{dictionary}`, `{reading}`, and `{context}`, plus `\t` and `\n` separators. it can also keep up to 500 vocabulary lookups in memory for the current session.
+
+open **lookup history** from the tray menu to copy individual fields or export selected/all entries. anki tsv exports include anki's separator and column headers; spreadsheet csv exports include a regular header row. session history is never written to disk and is cleared when meikipop exits.
+
 changes are saved to a platform-specific user data directory which contains `config.ini` and `dictionary.pkl`:
 - windows: `%LOCALAPPDATA%\meikipop\`
 - linux: `~/.config/meikipop/`
@@ -161,5 +170,3 @@ meikipop import-yomitan-dict-text dict1.zip dict2.zip
 ## license
 
 meikipop is licensed under the GNU General Public License v3.0. see the `LICENSE` file for the full license text.
-
-

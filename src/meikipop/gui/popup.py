@@ -11,6 +11,12 @@ from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QFrame, QApplication
 from meikipop.config.config import config, IS_MACOS
 from meikipop.dictionary.lookup import DictionaryEntry, KanjiEntry
 from meikipop.gui.magpie_manager import magpie_manager
+from meikipop.history import (
+    CopyTemplateError,
+    SessionLookupHistory,
+    copy_text_for_lookup,
+)
+from meikipop.pipeline import ResolvedLookup
 
 # macOS-specific imports for focus management
 if IS_MACOS:
@@ -23,15 +29,17 @@ logger = logging.getLogger(__name__)
 
 
 class Popup(QWidget):
-    def __init__(self, shared_state, input_loop):
+    def __init__(self, shared_state, input_loop, lookup_history: SessionLookupHistory):
         super().__init__()
         self._latest_data = None
         self._last_latest_data = None
         self._data_lock = threading.Lock()
         self._previous_active_window_on_mac = None
+        self._last_presented_lookup = None
 
         self.shared_state = shared_state
         self.input_loop = input_loop
+        self.lookup_history = lookup_history
 
         self.is_visible = False
         self.timer = QTimer(self)
@@ -163,19 +171,47 @@ class Popup(QWidget):
 
         latest_data = self.get_latest_data()
         if latest_data and latest_data != self._last_latest_data:
-            # update popup content
-            full_html, new_size = self._calculate_content_and_size_char_count(latest_data)
+            full_html, new_size = self._calculate_content_and_size_char_count(latest_data.entries)
             self.display_label.setText(full_html)
             self.setFixedSize(new_size)
         self._last_latest_data = latest_data
 
-        if self._latest_data and self.input_loop.is_virtual_hotkey_down() and config.is_enabled:
+        lookup_visible = bool(
+            latest_data
+            and latest_data.entries
+            and self.input_loop.is_virtual_hotkey_down()
+            and config.is_enabled
+        )
+        if lookup_visible:
+            if latest_data is not self._last_presented_lookup:
+                self._handle_presented_lookup(latest_data)
+                self._last_presented_lookup = latest_data
             self.show_popup()
         else:
+            self._last_presented_lookup = None
             self.hide_popup()
 
         mouse_pos = QCursor.pos()
         self.move_to(mouse_pos.x(), mouse_pos.y())
+
+    def _handle_presented_lookup(self, resolved: ResolvedLookup):
+        if config.lookup_history_enabled:
+            self.lookup_history.record(
+                resolved,
+                include_context=config.lookup_history_include_context,
+            )
+
+        try:
+            text = copy_text_for_lookup(
+                resolved,
+                config.clipboard_copy_mode,
+                config.clipboard_copy_template,
+            )
+        except CopyTemplateError:
+            logger.warning('The configured clipboard copy template is invalid.')
+            return
+        if text:
+            QApplication.clipboard().setText(text)
 
     def _render_kanji_entry(self, entry: KanjiEntry):
         # Colors and sizes from config

@@ -5,13 +5,24 @@ from PyQt6.QtGui import QIcon, QAction, QActionGroup
 from PyQt6.QtWidgets import QSystemTrayIcon, QMenu, QApplication
 
 from meikipop.config.config import APP_NAME, config, IS_WINDOWS
+from meikipop.gui.history_dialog import LookupHistoryDialog
 from meikipop.gui.settings_dialog import SettingsDialog
+from meikipop.history import SessionLookupHistory
 from meikipop.ocr.ocr import OcrProcessor
 from meikipop.utils.paths import paths
 
 
 class TrayIcon(QSystemTrayIcon):
-    def __init__(self, screen_manager, ocr_processor: OcrProcessor, popup_window, input_loop, lookup, parent=None):
+    def __init__(
+        self,
+        screen_manager,
+        ocr_processor: OcrProcessor,
+        popup_window,
+        input_loop,
+        lookup,
+        lookup_history: SessionLookupHistory,
+        parent=None,
+    ):
         # Resolve icon paths using
         icon_path = paths.get_resource_path('icon.ico')
         icon_inactive_path = paths.get_resource_path('icon.inactive.ico')
@@ -33,12 +44,16 @@ class TrayIcon(QSystemTrayIcon):
         self.popup_window = popup_window
         self.input_loop = input_loop
         self.lookup = lookup
+        self.lookup_history = lookup_history
         self.scan_area_actions = []
 
         self.menu = QMenu()
 
         # Settings Action
         self.menu.addAction("Settings").triggered.connect(self.show_settings)
+        self.history_action = self.menu.addAction("Lookup History (0)")
+        self.history_action.triggered.connect(self.show_lookup_history)
+        self.menu.aboutToShow.connect(self._update_history_action)
 
         self.menu.addSeparator()
 
@@ -186,8 +201,22 @@ class TrayIcon(QSystemTrayIcon):
                 break
 
     def show_settings(self):
-        settings_dialog = SettingsDialog(self.ocr_processor, self.popup_window, self.input_loop, self.lookup, self)
+        settings_dialog = SettingsDialog(
+            self.ocr_processor,
+            self.popup_window,
+            self.input_loop,
+            self.lookup,
+            self,
+        )
         settings_dialog.exec()
+
+    def show_lookup_history(self):
+        history_dialog = LookupHistoryDialog(self.lookup_history)
+        history_dialog.exec()
+
+    def _update_history_action(self):
+        entry_count = len(self.lookup_history.snapshot())
+        self.history_action.setText(f"Lookup History ({entry_count})")
 
     def prevent_ghost_icon_on_win(self):
         if IS_WINDOWS:

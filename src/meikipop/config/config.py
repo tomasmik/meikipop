@@ -60,6 +60,12 @@ class Config:
             'color_highlight_reading': '#90EE90',
             'background_opacity': 245,
             'popup_position_mode': 'visual_novel_mode'
+        },
+        'LookupTools': {
+            'clipboard_copy_mode': 'off',
+            'clipboard_copy_template': r'{surface}\t{dictionary}\t{reading}\t{context}',
+            'lookup_history_enabled': False,
+            'lookup_history_include_context': True
         }
     }
 
@@ -70,7 +76,7 @@ class Config:
         return cls._instance
 
     def _load(self):
-        parser = configparser.ConfigParser()
+        parser = configparser.ConfigParser(interpolation=None)
         found = parser.read(CONFIG_PATH, encoding='utf-8')
 
         for section, settings in self._SCHEMA.items():
@@ -95,7 +101,7 @@ class Config:
             logger.info(f"No configuration found at '{CONFIG_PATH}'. A new one will be created with default values.")
 
     def save(self):
-        parser = configparser.ConfigParser()
+        parser = configparser.ConfigParser(interpolation=None)
         for section, settings in self._SCHEMA.items():
             parser.add_section(section)
             for key in settings:

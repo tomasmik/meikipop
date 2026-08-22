@@ -5,6 +5,7 @@ from typing import List
 
 from meikipop.gui.magpie_manager import magpie_manager
 from meikipop.ocr.interface import Paragraph
+from meikipop.pipeline import LookupTarget
 
 logger = logging.getLogger(__name__)  # Get the logger
 
@@ -36,6 +37,8 @@ class HitScanner(threading.Thread):
 
         mouse_x, mouse_y = magpie_manager.transform_raw_to_visual(self.input_loop.get_mouse_pos(), 1)
         mouse_off_x, mouse_off_y, img_w, img_h = self.screen_manager.get_scan_geometry()
+        if img_w <= 0 or img_h <= 0:
+            return None
         relative_x = mouse_x - mouse_off_x
         relative_y = mouse_y - mouse_off_y
         norm_x, norm_y = relative_x / img_w, relative_y / img_h
@@ -60,8 +63,6 @@ class HitScanner(threading.Thread):
             px, py = point
             return (left <= px <= right) and (top <= py <= bottom)
 
-        hit_scan_result = None
-        lookup_string = None
         for para in paragraphs:
             if not is_in_box((norm_x, norm_y), para.box):
                 continue
@@ -107,17 +108,11 @@ class HitScanner(threading.Thread):
             if final_char_index >= len(full_text):
                 continue
 
-            character = full_text[final_char_index]
-            lookup_string = full_text[final_char_index:]
-            hit_scan_result = (full_text, final_char_index, character,
-                               lookup_string)  # this may be interesting for debugging, but only lookup_string is really relevant
-            break
+            lookup_text = full_text[final_char_index:]
+            return LookupTarget(
+                paragraph_text=full_text,
+                character_index=final_char_index,
+                lookup_text=lookup_text,
+            )
 
-        if hit_scan_result:
-            text, char_pos, char, lookup_string = hit_scan_result
-        #    truncated_text = (text[:40] + '...') if len(text) > 40 else text
-        #     config.user_log(f"  -> Looking up '{char}' at pos {char_pos} in text: \"{truncated_text}\"")
-        # else:
-        #     config.user_log("hit scan unsuccessful")
-
-        return lookup_string
+        return None

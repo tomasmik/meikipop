@@ -13,6 +13,7 @@ from meikipop.dictionary.lookup import Lookup
 from meikipop.gui.input import InputLoop
 from meikipop.gui.popup import Popup
 from meikipop.gui.tray import TrayIcon
+from meikipop.history import SessionLookupHistory
 from meikipop.ocr.hit_scan import HitScanner
 from meikipop.ocr.ocr import OcrProcessor
 from meikipop.screenshot.screenmanager import ScreenManager
@@ -55,14 +56,22 @@ def run_gui():
     app.setQuitOnLastWindowClosed(False)
 
     input_loop = InputLoop(shared_state)
-    popup_window = Popup(shared_state, input_loop)
+    lookup_history = SessionLookupHistory()
+    popup_window = Popup(shared_state, input_loop, lookup_history)
 
     screen_manager = ScreenManager(shared_state, input_loop)  # trigger region selection
     lookup = Lookup(shared_state, popup_window)  # load dictionary
 
     ocr_processor = OcrProcessor(shared_state, screen_manager)
     hit_scanner = HitScanner(shared_state, input_loop, screen_manager)
-    tray_icon = TrayIcon(screen_manager, ocr_processor, popup_window, input_loop, lookup)
+    tray_icon = TrayIcon(
+        screen_manager,
+        ocr_processor,
+        popup_window,
+        input_loop,
+        lookup,
+        lookup_history,
+    )
 
     for t in [lookup, hit_scanner, ocr_processor, screen_manager, input_loop]:
         t.start()

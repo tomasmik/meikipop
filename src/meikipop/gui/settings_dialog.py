@@ -4,12 +4,13 @@ from PyQt6.QtGui import QColor, QIcon, QFontDatabase
 from PyQt6.QtWidgets import (QWidget, QDialog, QFormLayout, QComboBox,
                              QSpinBox, QCheckBox, QPushButton, QColorDialog, QVBoxLayout, QHBoxLayout,
                              QGroupBox, QDialogButtonBox, QLabel, QSlider, QDoubleSpinBox,
-                             QTabWidget, QSizePolicy, QFontComboBox)
+                             QTabWidget, QSizePolicy, QFontComboBox, QLineEdit, QMessageBox)
 
 from meikipop.dictionary.lookup import Lookup
 from meikipop.config.config import config, APP_NAME, IS_WINDOWS
 from meikipop.gui.input import InputLoop
 from meikipop.gui.popup import Popup
+from meikipop.history import CopyTemplateError, validate_copy_template
 from meikipop.ocr.ocr import OcrProcessor
 
 THEMES = {
@@ -230,7 +231,96 @@ class SettingsDialog(QDialog):
         self.tab_content_layout.addStretch()
 
         # ==========================================
-        # TAB 3: Popup Appearance
+        # TAB 3: Lookup Tools
+        # ==========================================
+        self.tab_lookup_tools = QWidget()
+        lookup_tools_layout = QVBoxLayout(self.tab_lookup_tools)
+
+        clipboard_group = QGroupBox("Clipboard")
+        clipboard_layout = QFormLayout()
+        self.form_layouts.append(clipboard_layout)
+
+        self.clipboard_mode_combo = QComboBox()
+        self.clipboard_modes = {
+            "Off": "off",
+            "Looked-up Text": "looked_up_text",
+            "Dictionary Form": "dictionary_form",
+            "Custom Template": "custom_template",
+        }
+        self.clipboard_mode_combo.addItems(self.clipboard_modes.keys())
+        current_clipboard_mode = next(
+            (
+                label for label, value in self.clipboard_modes.items()
+                if value == config.clipboard_copy_mode
+            ),
+            "Off",
+        )
+        self.clipboard_mode_combo.setCurrentText(current_clipboard_mode)
+        self.clipboard_mode_combo.setToolTip(
+            "Looked-up Text copies the exact OCR form. "
+            "Dictionary Form copies the first vocabulary result."
+        )
+        self.clipboard_mode_combo.currentTextChanged.connect(
+            self._update_clipboard_template_state
+        )
+        clipboard_layout.addRow("Copy after Lookup:", self.clipboard_mode_combo)
+
+        self.clipboard_template_label = QLabel("Copy Template:")
+        self.clipboard_template_edit = QLineEdit(config.clipboard_copy_template)
+        self.clipboard_template_edit.setToolTip(
+            r"Available placeholders: {surface}, {dictionary}, {reading}, {context}. "
+            r"Use \t or \n as separators."
+        )
+        clipboard_layout.addRow(
+            self.clipboard_template_label,
+            self.clipboard_template_edit,
+        )
+        clipboard_note = QLabel(
+            "The selected value is placed on the system clipboard whenever a "
+            "vocabulary popup is shown. "
+            r"Templates support {surface}, {dictionary}, {reading}, {context}, \t, and \n."
+        )
+        clipboard_note.setWordWrap(True)
+        clipboard_layout.addRow('', clipboard_note)
+        clipboard_group.setLayout(clipboard_layout)
+        lookup_tools_layout.addWidget(clipboard_group)
+
+        history_group = QGroupBox("Session History")
+        history_layout = QFormLayout()
+        self.form_layouts.append(history_layout)
+
+        self.history_enabled_check = QCheckBox()
+        self.history_enabled_check.setChecked(config.lookup_history_enabled)
+        self.history_enabled_check.toggled.connect(self._update_history_state)
+        history_layout.addRow(
+            "Record Vocabulary Lookups:",
+            self.history_enabled_check,
+        )
+
+        self.history_context_check_label = QLabel("Include OCR Context:")
+        self.history_context_check = QCheckBox()
+        self.history_context_check.setChecked(config.lookup_history_include_context)
+        self.history_context_check.setToolTip(
+            "Keep the OCR paragraph surrounding each looked-up word "
+            "in session memory."
+        )
+        history_layout.addRow(
+            self.history_context_check_label,
+            self.history_context_check,
+        )
+
+        history_note = QLabel(
+            "History is limited to 500 vocabulary lookups, kept only in memory, "
+            "and cleared when Meikipop exits. Open it from the tray menu."
+        )
+        history_note.setWordWrap(True)
+        history_layout.addRow('', history_note)
+        history_group.setLayout(history_layout)
+        lookup_tools_layout.addWidget(history_group)
+        lookup_tools_layout.addStretch()
+
+        # ==========================================
+        # TAB 4: Popup Appearance
         # ==========================================
         self.tab_appearance = QWidget()
         self.tab_appearance_layout = QVBoxLayout(self.tab_appearance)
@@ -317,6 +407,7 @@ class SettingsDialog(QDialog):
         # Add tabs to main layout
         self.tabs.addTab(self.tab_general, "General")
         self.tabs.addTab(self.tab_content, "Popup Content")
+        self.tabs.addTab(self.tab_lookup_tools, "Lookup Tools")
         self.tabs.addTab(self.tab_appearance, "Popup Appearance")
         main_layout.addWidget(self.tabs)
 
@@ -334,6 +425,8 @@ class SettingsDialog(QDialog):
         self._update_auto_scan_state(self.auto_scan_check.isChecked())
         self._update_glens_state(self.ocr_provider_combo.currentText())
         self._update_kanji_options_state(self.show_kanji_check.isChecked())
+        self._update_clipboard_template_state(self.clipboard_mode_combo.currentText())
+        self._update_history_state(self.history_enabled_check.isChecked())
 
     def _set_expanding(self, widget):
         """Helper to let a widget expand horizontally"""
@@ -386,6 +479,15 @@ class SettingsDialog(QDialog):
         self.show_components_check.setEnabled(is_checked)
         self.lookup.clear_cache()
 
+    def _update_history_state(self, is_checked):
+        self.history_context_check.setEnabled(is_checked)
+        self.history_context_check_label.setEnabled(is_checked)
+
+    def _update_clipboard_template_state(self, current_mode):
+        is_custom = self.clipboard_modes[current_mode] == 'custom_template'
+        self.clipboard_template_edit.setEnabled(is_custom)
+        self.clipboard_template_label.setEnabled(is_custom)
+
     def _mark_as_custom(self):
         if self.theme_combo.currentText() != "Custom":
             self.theme_combo.setCurrentText("Custom")
@@ -414,6 +516,14 @@ class SettingsDialog(QDialog):
             self._mark_as_custom()
 
     def save_and_accept(self):
+        clipboard_mode = self.clipboard_modes[self.clipboard_mode_combo.currentText()]
+        if clipboard_mode == 'custom_template':
+            try:
+                validate_copy_template(self.clipboard_template_edit.text())
+            except CopyTemplateError as exc:
+                QMessageBox.warning(self, 'Invalid Copy Template', str(exc))
+                return
+
         # Update OCR Provider
         selected_provider = self.ocr_provider_combo.currentText()
         if selected_provider != config.ocr_provider:
@@ -447,6 +557,10 @@ class SettingsDialog(QDialog):
         config.font_family = self.font_family_combo.currentFont().family()
         config.font_size_header = self.font_size_header_spin.value()
         config.font_size_definitions = self.font_size_def_spin.value()
+        config.clipboard_copy_mode = clipboard_mode
+        config.clipboard_copy_template = self.clipboard_template_edit.text()
+        config.lookup_history_enabled = self.history_enabled_check.isChecked()
+        config.lookup_history_include_context = self.history_context_check.isChecked()
         config.save()
 
         # Tell the live components to re-apply settings

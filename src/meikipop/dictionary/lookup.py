@@ -10,6 +10,7 @@ from typing import Dict, List, Tuple
 from meikipop.config.config import config, MAX_DICT_ENTRIES, DICT_PATH
 from meikipop.dictionary.customdict import Dictionary, WRITTEN_FORM_INDEX, READING_INDEX, FREQUENCY_INDEX, ENTRY_ID_INDEX, DEFAULT_FREQ
 from meikipop.dictionary.deconjugator import Deconjugator, Form
+from meikipop.pipeline import ResolvedLookup
 
 KANJI_REGEX = re.compile(r'[\u4e00-\u9faf]')
 JAPANESE_SEPARATORS = {
@@ -31,6 +32,7 @@ class DictionaryEntry:
     freq: int
     deconjugation_process: tuple
     priority: float = 0.0
+    match_length: int = 0
 
 
 @dataclass
@@ -73,7 +75,11 @@ class Lookup(threading.Thread):
                     continue
                 self.last_hit_result = hit_result
 
-                lookup_result = self.lookup(self.last_hit_result) if self.last_hit_result else None
+                if self.last_hit_result:
+                    entries = self.lookup(self.last_hit_result.lookup_text)
+                    lookup_result = ResolvedLookup(self.last_hit_result, tuple(entries))
+                else:
+                    lookup_result = None
                 self.popup_window.set_latest_data(lookup_result)
             except:
                 logger.exception("An unexpected error occurred in the lookup loop. Continuing...")
@@ -82,7 +88,7 @@ class Lookup(threading.Thread):
     def lookup(self, lookup_string: str) -> List:
         if not lookup_string:
             return []
-        logger.info(f"Looking up: {lookup_string}")  # keep at info level so people know whats up
+        logger.debug("Looking up OCR text.")
 
         text = lookup_string.strip()
         text = text[:config.max_lookup_length]
@@ -267,6 +273,7 @@ class Lookup(threading.Thread):
                 freq=d['freq'],
                 deconjugation_process=d['deconjugation_process'],
                 priority=d['priority'],
+                match_length=d['match_len'],
             ))
         return results
 
