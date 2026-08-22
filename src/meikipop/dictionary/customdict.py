@@ -1,11 +1,12 @@
 # customdict.py
+import io
 import logging
 import pickle
 import time
-import urllib.request
 import zipfile
-import io
 from collections import defaultdict
+
+import requests
 
 from meikipop.utils.paths import paths
 
@@ -73,9 +74,9 @@ class Dictionary:
 
     def _download_dictionary(self) -> bool:
         try:
-            with urllib.request.urlopen(DICT_URL) as response:
-                data = response.read()
-            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            response = requests.get(DICT_URL, timeout=60)
+            response.raise_for_status()
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
                 zf.extract("dictionary.pkl", path=paths.data_dir)
             logger.info("Dictionary downloaded successfully.")
             return True
