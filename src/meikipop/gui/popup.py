@@ -1,6 +1,7 @@
 # meikipop/gui/popup.py
 import logging
 import threading
+import time
 from typing import List, Optional
 
 from PyQt6.QtCore import QTimer, QPoint, QSize
@@ -35,7 +36,9 @@ class Popup(QWidget):
         self._last_latest_data = None
         self._data_lock = threading.Lock()
         self._previous_active_window_on_mac = None
-        self._last_presented_lookup = None
+        self._mining_candidate = None
+        self._mining_candidate_started_at = 0.0
+        self._mined_lookup = None
 
         self.shared_state = shared_state
         self.input_loop = input_loop
@@ -183,18 +186,37 @@ class Popup(QWidget):
             and config.is_enabled
         )
         if lookup_visible:
-            if latest_data is not self._last_presented_lookup:
-                self._handle_presented_lookup(latest_data)
-                self._last_presented_lookup = latest_data
+            self._update_mining(latest_data)
             self.show_popup()
         else:
-            self._last_presented_lookup = None
+            self._clear_mining_candidate()
             self.hide_popup()
 
         mouse_pos = QCursor.pos()
         self.move_to(mouse_pos.x(), mouse_pos.y())
 
-    def _handle_presented_lookup(self, resolved: ResolvedLookup):
+    def _update_mining(self, resolved: ResolvedLookup):
+        if resolved is self._mined_lookup:
+            return
+
+        now = time.monotonic()
+        if resolved is not self._mining_candidate:
+            self._mining_candidate = resolved
+            self._mining_candidate_started_at = now
+
+        delay_seconds = max(0, config.lookup_mining_delay_ms) / 1000
+        if now - self._mining_candidate_started_at < delay_seconds:
+            return
+
+        self._mine_lookup(resolved)
+        self._mined_lookup = resolved
+
+    def _clear_mining_candidate(self):
+        self._mining_candidate = None
+        self._mining_candidate_started_at = 0.0
+        self._mined_lookup = None
+
+    def _mine_lookup(self, resolved: ResolvedLookup):
         if config.lookup_history_enabled:
             self.lookup_history.record(
                 resolved,

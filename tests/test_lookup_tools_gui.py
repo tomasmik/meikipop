@@ -66,9 +66,11 @@ class LookupToolsGuiTests(unittest.TestCase):
                 'clipboard_copy_template',
                 'lookup_history_enabled',
                 'lookup_history_include_context',
+                'lookup_mining_delay_ms',
                 'is_enabled',
             )
         }
+        config.lookup_mining_delay_ms = 0
 
     def tearDown(self):
         for key, value in self.old_config.items():
@@ -121,6 +123,101 @@ class LookupToolsGuiTests(unittest.TestCase):
 
             self.assertEqual(QApplication.clipboard().text(), '')
             self.assertEqual(history.snapshot(), ())
+        finally:
+            popup.close()
+
+    def test_mining_waits_until_the_lookup_has_remained_visible(self):
+        config.clipboard_copy_mode = 'looked_up_text'
+        config.lookup_history_enabled = True
+        config.lookup_history_include_context = True
+        config.lookup_mining_delay_ms = 300
+        config.is_enabled = True
+        history = SessionLookupHistory()
+        popup = self._popup(history)
+        popup.set_latest_data(resolved_lookup())
+
+        try:
+            with patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch(
+                'meikipop.gui.popup.time.monotonic',
+                side_effect=(10.0, 10.2, 10.31),
+            ):
+                popup.process_latest_data_loop()
+                self.assertEqual(history.snapshot(), ())
+                self.assertEqual(QApplication.clipboard().text(), '')
+
+                popup.process_latest_data_loop()
+                self.assertEqual(history.snapshot(), ())
+
+                popup.process_latest_data_loop()
+
+            self.assertEqual(len(history.snapshot()), 1)
+            self.assertEqual(QApplication.clipboard().text(), '食べました')
+        finally:
+            popup.close()
+
+    def test_changing_words_restarts_the_mining_delay(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = True
+        config.lookup_history_include_context = False
+        config.lookup_mining_delay_ms = 300
+        config.is_enabled = True
+        history = SessionLookupHistory()
+        popup = self._popup(history)
+        first_lookup = resolved_lookup('猫', '猫がいる。', '猫', 'ねこ', 1)
+        second_lookup = resolved_lookup('犬', '犬がいる。', '犬', 'いぬ', 1)
+        popup.set_latest_data(first_lookup)
+
+        try:
+            with patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch(
+                'meikipop.gui.popup.time.monotonic',
+                side_effect=(10.0, 10.2, 10.4, 10.51),
+            ):
+                popup.process_latest_data_loop()
+                popup.set_latest_data(second_lookup)
+                popup.process_latest_data_loop()
+                popup.process_latest_data_loop()
+                self.assertEqual(history.snapshot(), ())
+                popup.process_latest_data_loop()
+
+            self.assertEqual(
+                [entry.looked_up_text for entry in history.snapshot()],
+                ['犬'],
+            )
+        finally:
+            popup.close()
+
+    def test_hiding_the_popup_cancels_the_pending_mining_delay(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = True
+        config.lookup_mining_delay_ms = 300
+        config.is_enabled = True
+        history = SessionLookupHistory()
+        popup = self._popup(history)
+        popup.set_latest_data(resolved_lookup())
+
+        try:
+            with patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch(
+                'meikipop.gui.popup.time.monotonic',
+                side_effect=(10.0, 11.0, 11.31),
+            ):
+                popup.process_latest_data_loop()
+                popup.input_loop.lookup_visible = False
+                popup.process_latest_data_loop()
+                popup.input_loop.lookup_visible = True
+                popup.process_latest_data_loop()
+                self.assertEqual(history.snapshot(), ())
+                popup.process_latest_data_loop()
+
+            self.assertEqual(len(history.snapshot()), 1)
         finally:
             popup.close()
 
@@ -206,6 +303,8 @@ class LookupToolsGuiTests(unittest.TestCase):
             popup.close()
 
     def test_lookup_tools_settings_are_present_and_context_follows_history_toggle(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = False
         dialog = SettingsDialog(
             FakeOcrProcessor(),
             object(),
@@ -216,14 +315,18 @@ class LookupToolsGuiTests(unittest.TestCase):
         try:
             tab_names = [dialog.tabs.tabText(index) for index in range(dialog.tabs.count())]
             self.assertIn('Lookup Tools', tab_names)
-            dialog.history_enabled_check.setChecked(False)
             self.assertFalse(dialog.history_context_check.isEnabled())
+            self.assertFalse(dialog.mining_delay_spin.isEnabled())
             dialog.history_enabled_check.setChecked(True)
             self.assertTrue(dialog.history_context_check.isEnabled())
+            self.assertTrue(dialog.mining_delay_spin.isEnabled())
+            dialog.history_enabled_check.setChecked(False)
             dialog.clipboard_mode_combo.setCurrentText('Custom Template')
             self.assertTrue(dialog.clipboard_template_edit.isEnabled())
+            self.assertTrue(dialog.mining_delay_spin.isEnabled())
             dialog.clipboard_mode_combo.setCurrentText('Off')
             self.assertFalse(dialog.clipboard_template_edit.isEnabled())
+            self.assertFalse(dialog.mining_delay_spin.isEnabled())
         finally:
             dialog.close()
 
@@ -262,6 +365,7 @@ class LookupToolsGuiTests(unittest.TestCase):
             dialog.clipboard_template_edit.setText(r'{surface} 100%\t{context}')
             dialog.history_enabled_check.setChecked(True)
             dialog.history_context_check.setChecked(False)
+            dialog.mining_delay_spin.setValue(450)
 
             with patch.object(config, 'save') as save:
                 dialog.save_and_accept()
@@ -271,6 +375,7 @@ class LookupToolsGuiTests(unittest.TestCase):
             self.assertEqual(config.clipboard_copy_template, r'{surface} 100%\t{context}')
             self.assertTrue(config.lookup_history_enabled)
             self.assertFalse(config.lookup_history_include_context)
+            self.assertEqual(config.lookup_mining_delay_ms, 450)
             self.assertTrue(popup_window.reapplied)
             self.assertTrue(input_loop.reapplied)
             self.assertTrue(tray.reapplied)

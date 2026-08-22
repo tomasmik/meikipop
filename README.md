@@ -109,7 +109,7 @@ here are some tips and recommendations:
 
 you can fully customize meikipop's behavior and appearance. right-click the tray icon and choose "settings" to open the configuration gui.
 
-the **lookup tools** tab can automatically copy the looked-up surface text, dictionary form, or a custom template to your clipboard. templates support `{surface}`, `{dictionary}`, `{reading}`, and `{context}`, plus `\t` and `\n` separators. it can also keep up to 500 vocabulary lookups in memory for the current session.
+the **lookup tools** tab can automatically copy the looked-up surface text, dictionary form, or a custom template to your clipboard. templates support `{surface}`, `{dictionary}`, `{reading}`, and `{context}`, plus `\t` and `\n` separators. it can also keep up to 500 vocabulary lookups in memory for the current session. a configurable hover delay prevents words from being mined while you move across the text.
 
 open **lookup history** from the tray menu to copy individual fields or export selected/all entries. anki tsv exports include anki's separator and column headers; spreadsheet csv exports include a regular header row. session history is never written to disk and is cleared when meikipop exits.
 

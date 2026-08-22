@@ -285,6 +285,31 @@ class SettingsDialog(QDialog):
         clipboard_group.setLayout(clipboard_layout)
         lookup_tools_layout.addWidget(clipboard_group)
 
+        mining_group = QGroupBox("Mining Behavior")
+        mining_layout = QFormLayout()
+        self.form_layouts.append(mining_layout)
+
+        self.mining_delay_label = QLabel("Hover Before Mining:")
+        self.mining_delay_spin = QSpinBox()
+        self.mining_delay_spin.setRange(0, 5000)
+        self.mining_delay_spin.setSingleStep(50)
+        self.mining_delay_spin.setValue(config.lookup_mining_delay_ms)
+        self.mining_delay_spin.setSuffix(" ms")
+        self.mining_delay_spin.setToolTip(
+            "How long a lookup must remain under the pointer before it is "
+            "copied or added to history."
+        )
+        mining_layout.addRow(self.mining_delay_label, self.mining_delay_spin)
+
+        mining_note = QLabel(
+            "The popup appears immediately. Only clipboard copying and history "
+            "recording wait for this delay."
+        )
+        mining_note.setWordWrap(True)
+        mining_layout.addRow('', mining_note)
+        mining_group.setLayout(mining_layout)
+        lookup_tools_layout.addWidget(mining_group)
+
         history_group = QGroupBox("Session History")
         history_layout = QFormLayout()
         self.form_layouts.append(history_layout)
@@ -318,6 +343,11 @@ class SettingsDialog(QDialog):
         history_group.setLayout(history_layout)
         lookup_tools_layout.addWidget(history_group)
         lookup_tools_layout.addStretch()
+
+        self.clipboard_mode_combo.currentTextChanged.connect(
+            self._update_mining_delay_state
+        )
+        self.history_enabled_check.toggled.connect(self._update_mining_delay_state)
 
         # ==========================================
         # TAB 4: Popup Appearance
@@ -427,6 +457,7 @@ class SettingsDialog(QDialog):
         self._update_kanji_options_state(self.show_kanji_check.isChecked())
         self._update_clipboard_template_state(self.clipboard_mode_combo.currentText())
         self._update_history_state(self.history_enabled_check.isChecked())
+        self._update_mining_delay_state()
 
     def _set_expanding(self, widget):
         """Helper to let a widget expand horizontally"""
@@ -487,6 +518,12 @@ class SettingsDialog(QDialog):
         is_custom = self.clipboard_modes[current_mode] == 'custom_template'
         self.clipboard_template_edit.setEnabled(is_custom)
         self.clipboard_template_label.setEnabled(is_custom)
+
+    def _update_mining_delay_state(self, *_):
+        copy_mode = self.clipboard_modes[self.clipboard_mode_combo.currentText()]
+        mining_enabled = copy_mode != 'off' or self.history_enabled_check.isChecked()
+        self.mining_delay_spin.setEnabled(mining_enabled)
+        self.mining_delay_label.setEnabled(mining_enabled)
 
     def _mark_as_custom(self):
         if self.theme_combo.currentText() != "Custom":
@@ -561,6 +598,7 @@ class SettingsDialog(QDialog):
         config.clipboard_copy_template = self.clipboard_template_edit.text()
         config.lookup_history_enabled = self.history_enabled_check.isChecked()
         config.lookup_history_include_context = self.history_context_check.isChecked()
+        config.lookup_mining_delay_ms = self.mining_delay_spin.value()
         config.save()
 
         # Tell the live components to re-apply settings

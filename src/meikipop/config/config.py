@@ -9,7 +9,7 @@ from meikipop.utils.paths import paths
 logger = logging.getLogger(__name__)
 
 APP_NAME = "meikipop"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.1.3"
 MAX_DICT_ENTRIES = 10
 IS_LINUX = sys.platform.startswith('linux')
 IS_WINDOWS = sys.platform.startswith('win')
@@ -65,7 +65,8 @@ class Config:
             'clipboard_copy_mode': 'off',
             'clipboard_copy_template': r'{surface}\t{dictionary}\t{reading}\t{context}',
             'lookup_history_enabled': False,
-            'lookup_history_include_context': True
+            'lookup_history_include_context': True,
+            'lookup_mining_delay_ms': 300
         }
     }
 
