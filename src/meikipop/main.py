@@ -1,10 +1,11 @@
 # meikipop/main.py
 import argparse
+import logging
 import signal
 import sys
 import threading
 
-from PyQt6.QtCore import qInstallMessageHandler
+from PyQt6.QtCore import QtMsgType, qInstallMessageHandler
 from PyQt6.QtWidgets import QApplication
 
 from meikipop.utils.logger import setup_logging
@@ -20,15 +21,30 @@ from meikipop.screenshot.screenmanager import ScreenManager
 from meikipop.utils.lastest_queue import LatestValueQueue
 
 
-def qt_message_handler(mode, context, message):
-    # Check if the message is the specific warning we want to suppress.
-    if "QWindowsWindow::setGeometry" in message and "Unable to set geometry" in message:
-        return  # Silently ignore this specific warning.
-    if original_handler:
-        original_handler(mode, context, message)
+_QT_LOG_LEVELS = {
+    QtMsgType.QtDebugMsg: logging.DEBUG,
+    QtMsgType.QtInfoMsg: logging.INFO,
+    QtMsgType.QtWarningMsg: logging.WARNING,
+    QtMsgType.QtCriticalMsg: logging.ERROR,
+    QtMsgType.QtFatalMsg: logging.CRITICAL,
+}
 
-# This global variable will hold the original message handler.
-original_handler = None
+
+def log_uncaught_exception(exc_type, exc_value, exc_traceback):
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc_value, exc_traceback)
+        return
+    logging.getLogger(__name__).critical(
+        'Unhandled exception in the application.',
+        exc_info=(exc_type, exc_value, exc_traceback),
+    )
+
+
+def qt_message_handler(mode, context, message):
+    if "QWindowsWindow::setGeometry" in message and "Unable to set geometry" in message:
+        return
+
+    logging.getLogger('qt').log(_QT_LOG_LEVELS.get(mode, logging.ERROR), message)
 
 
 class SharedState:
@@ -47,10 +63,10 @@ class SharedState:
 
 def run_gui():
     setup_logging()
+    sys.excepthook = log_uncaught_exception
     shared_state = SharedState()
 
-    global original_handler
-    original_handler = qInstallMessageHandler(qt_message_handler)
+    qInstallMessageHandler(qt_message_handler)
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)

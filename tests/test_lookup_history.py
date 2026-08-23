@@ -13,12 +13,13 @@ from meikipop.history import (
     CopyTemplateError,
     HistoryEntry,
     SessionLookupHistory,
+    history_entry_from_lookup,
     render_copy_template,
     validate_copy_template,
     write_history_export,
 )
 from meikipop.pipeline import LookupTarget, ResolvedLookup
-from lookup_tools_helpers import resolved_lookup
+from tests.lookup_tools_helpers import resolved_lookup
 
 
 class SessionLookupHistoryTests(unittest.TestCase):
@@ -99,6 +100,36 @@ class SessionLookupHistoryTests(unittest.TestCase):
         self.assertIsNone(history.record(empty, True))
         self.assertIsNone(history.record(invalid, True))
         self.assertEqual(history.snapshot(), ())
+
+    def test_malformed_optional_text_fields_do_not_raise(self):
+        target = LookupTarget(None, 0, '猫')
+        entry = DictionaryEntry(1, '猫', None, [], 1, (), match_length=1)
+        resolved = ResolvedLookup(target, (entry,))
+
+        history_entry = history_entry_from_lookup(resolved, include_context=True)
+
+        self.assertEqual(history_entry.looked_up_text, '猫')
+        self.assertEqual(history_entry.dictionary_form, '猫')
+        self.assertEqual(history_entry.reading, '')
+        self.assertEqual(history_entry.context, '')
+
+    def test_malformed_lookup_or_dictionary_form_is_ignored(self):
+        invalid_lookup = ResolvedLookup(
+            LookupTarget('猫', 0, None),
+            (DictionaryEntry(1, '猫', '', [], 1, (), match_length=1),),
+        )
+        invalid_dictionary_form = ResolvedLookup(
+            LookupTarget('猫', 0, '猫'),
+            (DictionaryEntry(1, None, '', [], 1, (), match_length=1),),
+        )
+        invalid_match_length = ResolvedLookup(
+            LookupTarget('猫', 0, '猫'),
+            (DictionaryEntry(1, '猫', '', [], 1, (), match_length=None),),
+        )
+
+        self.assertIsNone(history_entry_from_lookup(invalid_lookup, True))
+        self.assertIsNone(history_entry_from_lookup(invalid_dictionary_form, True))
+        self.assertIsNone(history_entry_from_lookup(invalid_match_length, True))
 
     def test_concurrent_duplicate_records_remain_single_and_bounded(self):
         history = SessionLookupHistory(max_entries=5)

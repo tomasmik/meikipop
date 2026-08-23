@@ -33,7 +33,7 @@ class Popup(QWidget):
     def __init__(self, shared_state, input_loop, lookup_history: SessionLookupHistory):
         super().__init__()
         self._latest_data = None
-        self._last_latest_data = None
+        self._last_rendered_entries = None
         self._data_lock = threading.Lock()
         self._previous_active_window_on_mac = None
         self._mining_candidate = None
@@ -169,15 +169,30 @@ class Popup(QWidget):
             return self._latest_data
 
     def process_latest_data_loop(self):
+        try:
+            self._process_latest_data()
+        except Exception:
+            logger.exception('Failed to update the popup. Discarding the current lookup.')
+            self.set_latest_data(None)
+            self._last_rendered_entries = None
+            self._clear_mining_candidate()
+            try:
+                self.hide_popup()
+            except Exception:
+                logger.exception('Failed to hide the popup after an update error.')
+
+    def _process_latest_data(self):
         if not self.is_calibrated:
             self._calibrate_empirically()
 
         latest_data = self.get_latest_data()
-        if latest_data and latest_data != self._last_latest_data:
-            full_html, new_size = self._calculate_content_and_size_char_count(latest_data.entries)
+        entries = latest_data.entries if latest_data else ()
+        if entries and entries != self._last_rendered_entries:
+            full_html, new_size = self._calculate_content_and_size_char_count(entries)
             self.display_label.setText(full_html)
-            self.setFixedSize(new_size)
-        self._last_latest_data = latest_data
+            if self.size() != new_size:
+                self.setFixedSize(new_size)
+        self._last_rendered_entries = entries
 
         lookup_visible = bool(
             latest_data
@@ -217,13 +232,13 @@ class Popup(QWidget):
         self._mined_lookup = None
 
     def _mine_lookup(self, resolved: ResolvedLookup):
-        if config.lookup_history_enabled:
-            self.lookup_history.record(
-                resolved,
-                include_context=config.lookup_history_include_context,
-            )
-
         try:
+            if config.lookup_history_enabled:
+                self.lookup_history.record(
+                    resolved,
+                    include_context=config.lookup_history_include_context,
+                )
+
             text = copy_text_for_lookup(
                 resolved,
                 config.clipboard_copy_mode,
@@ -232,8 +247,14 @@ class Popup(QWidget):
         except CopyTemplateError:
             logger.warning('The configured clipboard copy template is invalid.')
             return
+        except Exception:
+            logger.exception('Failed to save the current lookup.')
+            return
         if text:
-            QApplication.clipboard().setText(text)
+            try:
+                QApplication.clipboard().setText(text)
+            except Exception:
+                logger.exception('Failed to copy the current lookup to the clipboard.')
 
     def _render_kanji_entry(self, entry: KanjiEntry):
         # Colors and sizes from config
@@ -496,6 +517,7 @@ class Popup(QWidget):
         # By setting is_calibrated to False, the main loop will automatically
         # run _calibrate_empirically() again with the new font settings.
         self.is_calibrated = False
+        self._last_rendered_entries = None
 
     def _store_active_window_on_mac(self):
         """Store the currently active window for focus restoration (macOS only)."""

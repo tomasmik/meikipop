@@ -94,6 +94,10 @@ def render_copy_template(template: str, entry: HistoryEntry) -> str:
     return ''.join(output)
 
 
+def _clean_text(value) -> str:
+    return value.strip() if isinstance(value, str) else ''
+
+
 def history_entry_from_lookup(
     resolved: ResolvedLookup,
     include_context: bool,
@@ -102,19 +106,27 @@ def history_entry_from_lookup(
         (entry for entry in resolved.entries if isinstance(entry, DictionaryEntry)),
         None,
     )
-    if vocabulary is None or vocabulary.match_length <= 0:
+    if vocabulary is None:
         return None
 
-    looked_up_text = resolved.target.lookup_text[:vocabulary.match_length].strip()
-    dictionary_form = vocabulary.written_form.strip()
+    match_length = vocabulary.match_length
+    if not isinstance(match_length, int) or match_length <= 0:
+        return None
+
+    lookup_text = resolved.target.lookup_text
+    if not isinstance(lookup_text, str):
+        return None
+
+    looked_up_text = lookup_text[:match_length].strip()
+    dictionary_form = _clean_text(vocabulary.written_form)
     if not looked_up_text or not dictionary_form:
         return None
 
     return HistoryEntry(
         looked_up_text=looked_up_text,
         dictionary_form=dictionary_form,
-        reading=vocabulary.reading.strip(),
-        context=resolved.target.paragraph_text.strip() if include_context else '',
+        reading=_clean_text(vocabulary.reading),
+        context=_clean_text(resolved.target.paragraph_text) if include_context else '',
         recorded_at=datetime.now(),
     )
 

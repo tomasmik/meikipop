@@ -15,7 +15,7 @@ from meikipop.gui.history_dialog import LookupHistoryDialog
 from meikipop.gui.popup import Popup
 from meikipop.gui.settings_dialog import SettingsDialog
 from meikipop.history import SessionLookupHistory
-from lookup_tools_helpers import resolved_lookup
+from tests.lookup_tools_helpers import resolved_lookup
 
 
 class FakeInput:
@@ -99,6 +99,131 @@ class LookupToolsGuiTests(unittest.TestCase):
 
             self.assertEqual(QApplication.clipboard().text(), '食べました')
             self.assertEqual(len(history.snapshot()), 1)
+        finally:
+            popup.close()
+
+    def test_context_change_does_not_rerender_identical_dictionary_entries(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = False
+        config.is_enabled = True
+        popup = self._popup(SessionLookupHistory())
+        first_lookup = resolved_lookup('猫', '猫がいる。', '猫', 'ねこ', 1)
+        second_lookup = resolved_lookup('猫', 'さっき猫を見た。', '猫', 'ねこ', 1)
+
+        try:
+            with patch.object(
+                popup,
+                '_calculate_content_and_size_char_count',
+                wraps=popup._calculate_content_and_size_char_count,
+            ) as render, patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch.object(popup, 'move_to'):
+                popup.set_latest_data(first_lookup)
+                popup.process_latest_data_loop()
+                popup.set_latest_data(second_lookup)
+                popup.process_latest_data_loop()
+
+            self.assertEqual(render.call_count, 1)
+        finally:
+            popup.close()
+
+    def test_lookup_returning_after_no_result_renders_again(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = False
+        config.is_enabled = True
+        popup = self._popup(SessionLookupHistory())
+        lookup = resolved_lookup('猫', '猫がいる。', '猫', 'ねこ', 1)
+
+        try:
+            with patch.object(
+                popup,
+                '_calculate_content_and_size_char_count',
+                wraps=popup._calculate_content_and_size_char_count,
+            ) as render, patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch.object(popup, 'move_to'):
+                popup.set_latest_data(lookup)
+                popup.process_latest_data_loop()
+                popup.set_latest_data(None)
+                popup.process_latest_data_loop()
+                popup.set_latest_data(lookup)
+                popup.process_latest_data_loop()
+
+            self.assertEqual(render.call_count, 2)
+        finally:
+            popup.close()
+
+    def test_popup_update_error_is_logged_and_discards_bad_lookup(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = False
+        config.is_enabled = True
+        popup = self._popup(SessionLookupHistory())
+        popup.set_latest_data(resolved_lookup())
+
+        try:
+            with patch.object(
+                popup,
+                '_calculate_content_and_size_char_count',
+                side_effect=RuntimeError('bad dictionary entry'),
+            ), self.assertLogs('meikipop.gui.popup', level='ERROR'):
+                popup.process_latest_data_loop()
+
+            self.assertIsNone(popup.get_latest_data())
+            self.assertIsNone(popup._last_rendered_entries)
+        finally:
+            popup.close()
+
+    def test_mining_error_does_not_escape_the_qt_timer(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = True
+        config.is_enabled = True
+        history = SessionLookupHistory()
+        popup = self._popup(history)
+        popup.set_latest_data(resolved_lookup())
+
+        try:
+            with patch.object(
+                history,
+                'record',
+                side_effect=RuntimeError('bad history entry'),
+            ), patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch.object(popup, 'move_to'), self.assertLogs(
+                'meikipop.gui.popup',
+                level='ERROR',
+            ):
+                popup.process_latest_data_loop()
+
+            self.assertIsNotNone(popup.get_latest_data())
+        finally:
+            popup.close()
+
+    def test_reapplying_settings_forces_one_rerender(self):
+        config.clipboard_copy_mode = 'off'
+        config.lookup_history_enabled = False
+        config.is_enabled = True
+        popup = self._popup(SessionLookupHistory())
+        popup.set_latest_data(resolved_lookup())
+
+        try:
+            with patch.object(
+                popup,
+                '_calculate_content_and_size_char_count',
+                wraps=popup._calculate_content_and_size_char_count,
+            ) as render, patch.object(popup, 'show_popup'), patch.object(
+                popup,
+                'hide_popup',
+            ), patch.object(popup, 'move_to'):
+                popup.process_latest_data_loop()
+                popup.reapply_settings()
+                popup.is_calibrated = True
+                popup.process_latest_data_loop()
+                popup.process_latest_data_loop()
+
+            self.assertEqual(render.call_count, 2)
         finally:
             popup.close()
 

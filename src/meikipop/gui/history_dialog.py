@@ -251,8 +251,8 @@ class LookupHistoryDialog(QDialog):
     def _write_export(self, path, entries, export_format, format_name):
         try:
             write_history_export(path, entries, export_format)
-        except OSError:
-            logger.error('Could not export lookup history.')
+        except Exception:
+            logger.exception('Could not export lookup history.')
             self.export_failed.emit()
             return
         self.export_succeeded.emit(f'Exported {len(entries)} entries as {format_name}.')
