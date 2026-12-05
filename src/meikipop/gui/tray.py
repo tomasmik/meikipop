@@ -21,6 +21,7 @@ class TrayIcon(QSystemTrayIcon):
         input_loop,
         lookup,
         lookup_history: SessionLookupHistory,
+        ai_window=None,
         parent=None,
     ):
         # Resolve icon paths using
@@ -45,6 +46,7 @@ class TrayIcon(QSystemTrayIcon):
         self.input_loop = input_loop
         self.lookup = lookup
         self.lookup_history = lookup_history
+        self.ai_window = ai_window
         self.scan_area_actions = []
 
         self.menu = QMenu()
@@ -54,6 +56,8 @@ class TrayIcon(QSystemTrayIcon):
         self.history_action = self.menu.addAction("Lookup History (0)")
         self.history_action.triggered.connect(self.show_lookup_history)
         self.menu.aboutToShow.connect(self._update_history_action)
+        if self.ai_window:
+            self.menu.addAction("AI Explanations").triggered.connect(self.ai_window.show)
 
         self.menu.addSeparator()
 
@@ -187,6 +191,8 @@ class TrayIcon(QSystemTrayIcon):
 
     def reapply_settings(self):
         """Updates the tray menu's checkmarks to reflect the current config."""
+        if self.ai_window:
+            self.ai_window.reapply_settings()
         # Update OCR Provider selection
         for action in self.ocr_action_group.actions():
             if action.text() == config.ocr_provider:

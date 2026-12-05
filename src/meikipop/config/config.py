@@ -67,6 +67,14 @@ class Config:
             'lookup_history_enabled': False,
             'lookup_history_include_context': True,
             'lookup_mining_delay_ms': 300
+        },
+        'AI': {
+            'ai_enabled': False,
+            'ai_hotkey': 'alt',
+            'ai_provider': 'openrouter',
+            'ai_api_key': '',
+            'ai_model': 'anthropic/claude-haiku-5.5',
+            'ai_prompt': ''  # empty means DEFAULT_PROMPT, so prompt improvements reach existing users
         }
     }
 

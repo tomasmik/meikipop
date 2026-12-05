@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import QApplication
 from meikipop.utils.logger import setup_logging
 from meikipop.config.config import config, APP_NAME, APP_VERSION
 from meikipop.dictionary.lookup import Lookup
+from meikipop.gui.ai_window import AiExplainWindow
 from meikipop.gui.input import InputLoop
 from meikipop.gui.popup import Popup
 from meikipop.gui.tray import TrayIcon
@@ -74,6 +75,7 @@ def run_gui():
     input_loop = InputLoop(shared_state)
     lookup_history = SessionLookupHistory()
     popup_window = Popup(shared_state, input_loop, lookup_history)
+    ai_window = AiExplainWindow(popup_window)
 
     screen_manager = ScreenManager(shared_state, input_loop)  # trigger region selection
     lookup = Lookup(shared_state, popup_window)  # load dictionary
@@ -87,6 +89,7 @@ def run_gui():
         input_loop,
         lookup,
         lookup_history,
+        ai_window,
     )
 
     for t in [lookup, hit_scanner, ocr_processor, screen_manager, input_loop]:

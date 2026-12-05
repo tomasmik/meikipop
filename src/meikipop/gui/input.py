@@ -134,6 +134,14 @@ class MacOSKeyboardController:
             logger.warning(f"Error checking hotkey state: {e}")
             return False
 
+def make_keyboard_controller(hotkey_str):
+    if IS_LINUX:
+        return LinuxX11KeyboardController(hotkey_str)
+    if IS_MACOS:
+        return MacOSKeyboardController(hotkey_str)
+    return WindowsKeyboardController(hotkey_str)
+
+
 class InputLoop(threading.Thread):
     def __init__(self, shared_state):
         super().__init__(daemon=True, name="InputLoop")
@@ -141,12 +149,7 @@ class InputLoop(threading.Thread):
         self.mouse_controller = mouse.Controller()
 
         self.hotkey_str = config.hotkey.lower()
-        if IS_LINUX:
-            self.keyboard_controller = LinuxX11KeyboardController(self.hotkey_str)
-        elif IS_MACOS:
-            self.keyboard_controller = MacOSKeyboardController(self.hotkey_str)
-        else: # IS_WINDOWS
-            self.keyboard_controller = WindowsKeyboardController(self.hotkey_str)
+        self.keyboard_controller = make_keyboard_controller(self.hotkey_str)
 
         self.started_auto_mode = False
 
@@ -203,12 +206,7 @@ class InputLoop(threading.Thread):
     def reapply_settings(self):
         logger.debug(f"InputLoop: Re-applying settings. New hotkey: '{config.hotkey}'.")
         self.hotkey_str = config.hotkey.lower()
-        if IS_LINUX:
-            self.keyboard_controller = LinuxX11KeyboardController(self.hotkey_str)
-        elif IS_MACOS:
-            self.keyboard_controller = MacOSKeyboardController(self.hotkey_str)
-        else: # IS_WINDOWS
-            self.keyboard_controller = WindowsKeyboardController(self.hotkey_str)
+        self.keyboard_controller = make_keyboard_controller(self.hotkey_str)
 
     @staticmethod
     def get_mouse_pos():

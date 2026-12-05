@@ -18,6 +18,7 @@ import tomllib
 
 PROJECT_PATH = Path("pyproject.toml")
 OUT_PATH = Path("flatpak/python3-deps.json")
+CONSTRAINTS_PATH = Path("constraints/flatpak.txt")
 
 WHEEL_NO_DEPS = ["pynput>=1.8"]
 SDIST_PACKAGES = ["evdev"]
@@ -43,6 +44,8 @@ def run_resolve(packages: list[str], extra_args: list[str]) -> list[dict]:
             PYTHON_VERSION,
             "--report",
             str(report_path),
+            "--constraint",
+            str(CONSTRAINTS_PATH),
             *extra_args,
             *packages,
         ]

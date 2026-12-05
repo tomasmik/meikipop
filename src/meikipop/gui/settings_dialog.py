@@ -4,12 +4,14 @@ from PyQt6.QtGui import QColor, QIcon, QFontDatabase
 from PyQt6.QtWidgets import (QWidget, QDialog, QFormLayout, QComboBox,
                              QSpinBox, QCheckBox, QPushButton, QColorDialog, QVBoxLayout, QHBoxLayout,
                              QGroupBox, QDialogButtonBox, QLabel, QSlider, QDoubleSpinBox,
-                             QTabWidget, QSizePolicy, QFontComboBox, QLineEdit, QMessageBox)
+                             QTabWidget, QSizePolicy, QFontComboBox, QLineEdit, QMessageBox,
+                             QPlainTextEdit)
 
 from meikipop.dictionary.lookup import Lookup
 from meikipop.config.config import config, APP_NAME, IS_WINDOWS
 from meikipop.gui.input import InputLoop
 from meikipop.gui.popup import Popup
+from meikipop.ai_explain import DEFAULT_PROMPT, PROVIDERS as AI_PROVIDERS
 from meikipop.history import CopyTemplateError, validate_copy_template
 from meikipop.ocr.ocr import OcrProcessor
 
@@ -434,11 +436,64 @@ class SettingsDialog(QDialog):
         self.tab_appearance_layout.addWidget(color_group)
         self.tab_appearance_layout.addStretch()
 
+        # ==========================================
+        # TAB 5: AI
+        # ==========================================
+        self.tab_ai = QWidget()
+        ai_tab_layout = QVBoxLayout(self.tab_ai)
+        ai_group = QGroupBox("AI Sentence Explanations")
+        ai_layout = QFormLayout()
+        self.form_layouts.append(ai_layout)
+
+        self.ai_enabled_check = QCheckBox()
+        self.ai_enabled_check.setChecked(config.ai_enabled)
+        ai_layout.addRow("Enable:", self.ai_enabled_check)
+
+        self.ai_hotkey_combo = QComboBox()
+        self.ai_hotkey_combo.addItems(['ctrl', 'shift', 'alt', 'ctrl+shift', 'ctrl+alt', 'shift+alt', 'ctrl+shift+alt'])
+        self.ai_hotkey_combo.setCurrentText(config.ai_hotkey)
+        self._set_expanding(self.ai_hotkey_combo)
+        ai_layout.addRow("Explain Hotkey:", self.ai_hotkey_combo)
+
+        self.ai_provider_combo = QComboBox()
+        self.ai_provider_combo.addItems(list(AI_PROVIDERS))
+        self.ai_provider_combo.setCurrentText(config.ai_provider if config.ai_provider in AI_PROVIDERS else 'openrouter')
+        self._set_expanding(self.ai_provider_combo)
+        ai_layout.addRow("Provider:", self.ai_provider_combo)
+
+        self.ai_api_key_edit = QLineEdit(config.ai_api_key)
+        self.ai_api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        ai_layout.addRow("API Key:", self.ai_api_key_edit)
+
+        self.ai_model_edit = QLineEdit(config.ai_model)
+        ai_layout.addRow("Model:", self.ai_model_edit)
+        self.ai_provider_combo.currentTextChanged.connect(self._update_ai_provider)
+        self._update_ai_provider(self.ai_provider_combo.currentText(), switch_model=False)
+
+        self.ai_prompt_edit = QPlainTextEdit(config.ai_prompt or DEFAULT_PROMPT)
+        self.ai_prompt_edit.setMinimumHeight(220)
+        ai_layout.addRow("Prompt:", self.ai_prompt_edit)
+        reset_prompt_button = QPushButton("Reset Prompt to Default")
+        reset_prompt_button.clicked.connect(lambda: self.ai_prompt_edit.setPlainText(DEFAULT_PROMPT))
+        ai_layout.addRow('', reset_prompt_button)
+
+        ai_note = QLabel(
+            "Hover a sentence and press the explain hotkey. The sentence and the surrounding "
+            "OCR text are sent to the provider. Each sentence is only sent once per session. "
+            "The API key is stored in plain text in the config file."
+        )
+        ai_note.setWordWrap(True)
+        ai_layout.addRow('', ai_note)
+        ai_group.setLayout(ai_layout)
+        ai_tab_layout.addWidget(ai_group)
+        ai_tab_layout.addStretch()
+
         # Add tabs to main layout
         self.tabs.addTab(self.tab_general, "General")
         self.tabs.addTab(self.tab_content, "Popup Content")
         self.tabs.addTab(self.tab_lookup_tools, "Lookup Tools")
         self.tabs.addTab(self.tab_appearance, "Popup Appearance")
+        self.tabs.addTab(self.tab_ai, "AI")
         main_layout.addWidget(self.tabs)
 
         # Buttons
@@ -458,6 +513,13 @@ class SettingsDialog(QDialog):
         self._update_clipboard_template_state(self.clipboard_mode_combo.currentText())
         self._update_history_state(self.history_enabled_check.isChecked())
         self._update_mining_delay_state()
+
+    def _update_ai_provider(self, provider, switch_model=True):
+        default_model, env_var = AI_PROVIDERS[provider]
+        self.ai_api_key_edit.setPlaceholderText(f"Uses {env_var} if empty")
+        # keys and model ids differ per provider, so swap a default model but keep a custom one
+        if switch_model and self.ai_model_edit.text().strip() in {m for m, _ in AI_PROVIDERS.values()} | {''}:
+            self.ai_model_edit.setText(default_model)
 
     def _set_expanding(self, widget):
         """Helper to let a widget expand horizontally"""
@@ -599,6 +661,13 @@ class SettingsDialog(QDialog):
         config.lookup_history_enabled = self.history_enabled_check.isChecked()
         config.lookup_history_include_context = self.history_context_check.isChecked()
         config.lookup_mining_delay_ms = self.mining_delay_spin.value()
+        config.ai_enabled = self.ai_enabled_check.isChecked()
+        config.ai_hotkey = self.ai_hotkey_combo.currentText()
+        config.ai_provider = self.ai_provider_combo.currentText()
+        config.ai_api_key = self.ai_api_key_edit.text().strip()
+        config.ai_model = self.ai_model_edit.text().strip() or AI_PROVIDERS[config.ai_provider][0]
+        ai_prompt = self.ai_prompt_edit.toPlainText().strip()
+        config.ai_prompt = '' if ai_prompt == DEFAULT_PROMPT else ai_prompt
         config.save()
 
         # Tell the live components to re-apply settings
