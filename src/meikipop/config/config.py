@@ -38,7 +38,8 @@ class Config:
             'auto_scan_mode_lookups_without_hotkey': True,
             'auto_scan_interval_seconds': 0.5,
             'auto_scan_on_mouse_move': True,
-            'magpie_compatibility': True
+            'magpie_compatibility': True,
+            'validated_dict_ts': -1
         },
         'Theme': {
             'theme_name': 'Nazeka',
