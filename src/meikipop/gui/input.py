@@ -143,7 +143,8 @@ def make_keyboard_controller(hotkey_str):
 
 
 class InputLoop(threading.Thread):
-    _mouse_controller = None
+    # one controller per thread: python-xlib connections are not thread-safe
+    _local = threading.local()
 
     def __init__(self, shared_state):
         super().__init__(daemon=True, name="InputLoop")
@@ -211,10 +212,11 @@ class InputLoop(threading.Thread):
 
     @staticmethod
     def get_mouse_pos():
+        local = InputLoop._local
         try:
-            pos = InputLoop._mouse_controller.position
+            pos = local.mouse_controller.position
         except Exception:
-            InputLoop._mouse_controller = mouse.Controller()
-            pos = InputLoop._mouse_controller.position
+            local.mouse_controller = mouse.Controller()
+            pos = local.mouse_controller.position
         # Convert floats to integers for QPoint compatibility
         return int(pos[0]), int(pos[1])
